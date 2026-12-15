@@ -38,6 +38,7 @@ export interface LlmOptions {
   model?: string;
   baseUrl?: string;
   apiKey?: string;
+  preferredAgents?: AgentSource[];
   dryRun?: boolean;
   dryRunOutPath?: string;
   maxInputTokens?: number;

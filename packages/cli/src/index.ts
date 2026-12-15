@@ -52,7 +52,7 @@ const VALID_LLM_PROVIDERS: readonly LlmProviderKind[] = [
   'none',
 ];
 
-const VALID_SVG_ASPECTS = ['9:16', '16:9'] as const;
+const VALID_SVG_ASPECTS = ['9:16', '16:9', 'long'] as const;
 type SvgAspect = (typeof VALID_SVG_ASPECTS)[number];
 
 interface ParsedArgs {
@@ -88,7 +88,7 @@ function printUsage(): void {
   scan        扫描本机 AI 编程助手会话并写入本地 SQLite 数据库
   analyze     基于本地数据库生成年度报告 JSON
   run         一键执行扫描 + 分析并写入 Web 展示数据（支持 --demo 演示模式）
-  export-svg  基于报告 JSON 生成纯矢量年度总结海报 SVG（支持 9:16 / 16:9 与 3 套主题）
+  export-svg  基于报告 JSON 生成纯矢量年度总结海报 SVG（支持 9:16 / 16:9 / long 长图与 3 套主题）
   bundle      构建并内联年度报告数据为单文件离线可分享 HTML
 
 通用选项:
@@ -105,26 +105,25 @@ function printUsage(): void {
 
 SVG 海报选项 (export-svg):
   --theme <name>        海报主题：midnight | editorial | terminal（默认: midnight）
-  --aspect <ratio>      画幅比例：9:16 (1080×1920 竖版海报) | 16:9 (1600×900 宽屏横幅，默认: 9:16)
+  --aspect <ratio>      画幅比例：9:16 (1080×1920 竖版海报) | 16:9 (1600×900 宽屏横幅) | long (1080px 宽长 Landing 图，突出人格/高频词/口头禅，默认: 9:16)
 
 LLM 叙事与聚类选项 (analyze / run):
-  --llm                 开启自动 LLM 检测（环境变量 Key -> 本机 Ollama 对话模型 -> 纯本地回退）
-  --no-llm              强制使用纯本地智能归纳（未配置 Provider/Key 时的默认模式）
-  --llm-provider <name> 指定 LLM 提供方：auto | openai | anthropic | gemini | ollama | claude-cli | codex-cli | none
-                        （使用本机已登录 CLI 请显式指定 claude-cli 或 codex-cli）
+  --llm                 开启自动 LLM 探测（环境变量 Key -> 本机已安装 claude/codex CLI -> 本机 Ollama -> 纯本地回退，无需安装 Ollama）
+  --no-llm              强制使用纯本地智能归纳（默认模式，100% 离线零外发）
+  --llm-provider <name> 指定 LLM 提供方：auto | openai | anthropic | gemini | claude-cli | codex-cli | ollama | none
   --llm-model <model>   指定模型名称（如 gpt-4o-mini / claude-haiku-4-5-20251001 / gemini-2.5-flash）
   --llm-base-url <url>  自定义 OpenAI/Anthropic/Gemini/Ollama 接口地址
   --dry-run             导出脱敏后的 3 轮 LLM 审计包至 ~/.vibe-wrapped/llm-dry-run-<year>.json（不发送外部请求）
-  --embed-ollama        Stage 1 主题聚类使用本机 Ollama bge-m3 向量模型
+  --embed-ollama        [高级可选] Stage 1 主题聚类改用本机 Ollama bge-m3 向量模型（默认纯本地 TF-IDF，无需 Ollama）
   -h, --help            显示帮助信息
 
 示例:
   pnpm wrapped:demo
   pnpm wrapped -- run --year 2026 --tz Asia/Shanghai
+  pnpm wrapped -- run --year 2026 --llm
   pnpm wrapped -- scan --agents ${ALL_AGENTS.join(',')}
   pnpm wrapped -- analyze --year 2026 --dry-run
-  pnpm wrapped -- analyze --year 2026 --llm --embed-ollama
-  pnpm wrapped -- export-svg --year 2026 --theme midnight --aspect 9:16
+  pnpm wrapped -- export-svg --year 2026 --aspect long --theme midnight
   pnpm wrapped -- export-svg --year 2026 --theme editorial --aspect 16:9 --privacy
   pnpm wrapped -- bundle --year 2026 --privacy`);
 }
@@ -354,8 +353,9 @@ function getDryRunOutputPath(year: number): string {
   return path.join(os.homedir(), '.vibe-wrapped', `llm-dry-run-${year}.json`);
 }
 
-function getDefaultSvgOutputPath(year: number): string {
-  return path.join(os.homedir(), '.vibe-wrapped', `vibe-wrapped-${year}-poster.svg`);
+function getDefaultSvgOutputPath(year: number, aspect: SvgAspect): string {
+  const suffix = aspect === 'long' ? 'landing' : 'poster';
+  return path.join(os.homedir(), '.vibe-wrapped', `vibe-wrapped-${year}-${suffix}.svg`);
 }
 
 function getDefaultHtmlArchivePath(year: number): string {
@@ -648,7 +648,7 @@ function runExportSvg(args: ParsedArgs): void {
   });
 
   const targetYear = args.yearExplicit ? args.year : report.meta.year;
-  const outPath = args.outPath ?? getDefaultSvgOutputPath(targetYear);
+  const outPath = args.outPath ?? getDefaultSvgOutputPath(targetYear, args.aspect);
   const written = writeTextFile(outPath, `${svg}\n`);
 
   console.log('');

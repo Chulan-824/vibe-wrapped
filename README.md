@@ -14,17 +14,38 @@
 ## 核心亮点
 
 - **全量本机多 Agent 采集（支持 9 款主流工具）**：原生支持 Codex（含 `.jsonl.zst` 压缩与 SQLite WAL 快照）、Claude Code、Antigravity、Pi、VS Code Chat / Copilot、Grok CLI、Hermes、DeepSeek Harness (`dsh`) 以及 T3 Code / Paseo 中的独占 Devin 会话，自动跨编排器去重，绝不锁死正在运行的 IDE。
-- **双模式单源卡片引擎**：
+- **三模式单源视觉引擎**：
   - **故事模式（Story Deck）**：沉浸式多页动效故事流，支持顶部 10 段进度条、点击左右翻页、键盘 `←`/`→`/`Space`/`1-9`/`0`、手势左右滑动、自动播放与弹簧入场动画。
   - **卡片墙（Card Gallery）**：10 张独立分享卡片一览，支持实时切换 **3 种画幅**（`9:16` 竖版海报 / `1:1` 方图 / `16:9` 横版）、**3 套视觉皮肤**（午夜流光 / 画报白纸 / 终端绿）、**一键隐私打码**，以及 **单张 / 全部 10 张 2x 高清 PNG 导出**。
+  - **年度长图（Long Landing）**：单页浓缩年度长图，重点突出 **年度编程人格与 3 条实证特质**、**年度高频词星图**、**你的 AI 口头禅**，并浓缩热力图、生物钟与高光名场面，支持一键导出 **2x 高清长 PNG** 与 **矢量长图 SVG**。
 - **硬核且好玩的确定性统计**：
   - **05:00 逻辑编码日切分**：`03:32` 自动归属前一天深夜档，区分「深夜连轴转」与「凌晨早醒灵感」，告别 `00:00` 切日误判。
   - **中英双语高频词 + 口头禅**：基于 `Intl.Segmenter('zh-CN')` + 技术专有词保护词典 + 单会话词频封顶 TF-IDF，自动剥离代码块/文件路径/脱敏占位符，准确捕捉你的技术栈与真实 AI 口头禅。
   - **GitHub 风格 365 天贡献热力图 + 24h 极坐标生物钟**：非零日动态分位数定级，支持切换 **「经典色阶」↔「按主力 Agent 着色」**，一眼看清工具迁移轨迹。
 - **懂人话的 LLM 语义叙事（可选，默认可纯离线运行）**：
   - **自动过滤常规 Skill / 机械指令**：自动识别并略过 `/git-commit-zh`、`/code-review-expert`、`/compact`、自动 commit 模板与纯「确认/继续」等低信息轮次，聚焦真正有意思的人类对话。
-  - **本地聚类 + 3-Call Map-Reduce**：支持本地 TF-IDF 或本机 Ollama `bge-m3` 向量聚类；仅需 3 次结构化 LLM 调用（合计约 8k–15k tokens），支持 OpenAI / Anthropic / Gemini / 本地 Ollama / `claude-cli` / `codex-cli`，内置 `--dry-run` 隐私审计包与纯本地离线兜底。
-- **多形态便携交付**：支持一键生成 **1080×1920 / 1600×900 纯矢量 SVG 海报**，以及 **单文件离线便携 HTML**（内联数据与全部资源，双击 `file://` 断网直开），并支持在网页端拖拽导入任意年份 `wrapped-YYYY.json` 跨年回看。
+  - **零 Ollama 依赖的本地聚类 + 并行 3-Call Map-Reduce**：默认使用纯 Node.js 本地 TF-IDF 球面聚类，无需安装 Ollama 或 Python；显式传入 `--llm` 时自动按「环境变量 Key → 本机已安装 `claude` / `codex` CLI → 本机 Ollama → 纯本地兜底」顺序探测并复用现有工具，Call 1 与 Call 2 并行执行且默认启用无痕模式不污染聊天记录，内置 `--dry-run` 隐私审计包。
+- **多形态便携交付**：支持一键生成 **1080×1920 / 1600×900 / 自适应长 Landing 纯矢量 SVG 海报**，以及 **单文件离线便携 HTML**（内联数据与全部资源，双击 `file://` 断网直开），并支持在网页端拖拽导入任意年份 `wrapped-YYYY.json` 跨年回看。
+
+---
+
+## 效果预览（画报白纸主题 · Demo 演示）
+
+以下预览均基于仓库内置的脱敏演示数据（`pnpm wrapped:demo`）生成，展示 **画报白纸（editorial）** 主题下的三种核心视图。
+
+### 1. 故事模式（Story Deck）
+
+![Vibe Wrapped 故事模式预览（画报白纸主题）](./docs/assets/demo-story-editorial.png)
+
+### 2. 卡片墙（Card Gallery）
+
+![Vibe Wrapped 卡片墙预览（画报白纸主题）](./docs/assets/demo-gallery-editorial.png)
+
+### 3. 年度长图（Long Landing 纯矢量 SVG）
+
+<p align="center">
+  <img src="./docs/assets/demo-landing-editorial.svg" alt="Vibe Wrapped 年度长图预览（画报白纸主题）" width="760" />
+</p>
 
 ---
 
@@ -76,7 +97,7 @@
 ### 1. 安装依赖
 
 ```bash
-git clone <your-repo-url> vibe-wrapped
+git clone https://github.com/Chulan-824/vibe-wrapped.git
 cd vibe-wrapped
 pnpm install
 ```
@@ -104,11 +125,11 @@ pnpm dev:web
 
 ---
 
-## LLM 语义增强与本地向量聚类指南（可选）
+## LLM 语义增强指南（可选，无需 Ollama）
 
-如果你想让第 `07 / 08 / 09 / 10` 页的主题标题、排障三幕剧、人类发言点评与年度人格更具个性化与网感，可以开启 LLM 增强：
+默认执行 `pnpm wrapped run` 保持 **100% 纯本地离线、零外部请求**。如果你想让第 `07 / 08 / 09 / 10` 页以及年度长图的主题标题、排障三幕剧、人类发言点评与年度人格更具个性化，只需加上 `--llm`：
 
-### Step 1：先跑 Dry-Run 审核外发脱敏包（强烈推荐）
+### Step 1：先跑 Dry-Run 审核外发脱敏包（可选推荐）
 
 ```bash
 pnpm wrapped analyze --year 2026 --dry-run
@@ -116,25 +137,28 @@ pnpm wrapped analyze --year 2026 --dry-run
 
 该命令**不会发送任何外部请求**，仅将即将发给 LLM 的 3 轮极简脱敏 Prompt 与估算 Token 写入 `~/.vibe-wrapped/llm-dry-run-2026.json`，供你逐项确认无代码、无密钥、无真实项目名。
 
-### Step 2：按你偏好的方式开启 LLM
+### Step 2：一行命令自动启用 LLM 叙事（自动复用本机 Agent CLI）
 
 ```bash
-# 方式 A：使用本机已登录的 Codex CLI + 本机 Ollama bge-m3 向量聚类（无需额外 API Key）
-pnpm wrapped analyze --year 2026 --embed-ollama --llm-provider codex-cli
+# 推荐：自动按「环境变量 API Key -> 本机已安装 claude/codex CLI -> 本机 Ollama -> 纯本地兜底」探测
+pnpm wrapped run --year 2026 --llm
 
-# 方式 B：使用本机已登录的 Claude CLI
+# 仅重新分析已有本地库（跳过扫描）
+pnpm wrapped analyze --year 2026 --llm
+
+# 如需显式指定提供方：
 pnpm wrapped analyze --year 2026 --llm-provider claude-cli
-
-# 方式 C：使用本机 Ollama 聊天模型（100% 离线，零云端数据外发）
-pnpm wrapped analyze --year 2026 --llm-provider ollama --llm-model qwen2.5:14b
-
-# 方式 D：使用 OpenAI / Anthropic / Gemini API（从环境变量读取 Key）
+pnpm wrapped analyze --year 2026 --llm-provider codex-cli
 OPENAI_API_KEY=sk-... pnpm wrapped analyze --year 2026 --llm-provider openai --llm-model gpt-4o-mini
 ANTHROPIC_API_KEY=sk-ant-... pnpm wrapped analyze --year 2026 --llm-provider anthropic
 GEMINI_API_KEY=... pnpm wrapped analyze --year 2026 --llm-provider gemini
+
+# 高级可选（本地离线模型 / 本地向量聚类，仅在已安装 Ollama 时使用）：
+pnpm wrapped analyze --year 2026 --llm-provider ollama --llm-model qwen2.5:14b
+pnpm wrapped analyze --year 2026 --llm --embed-ollama
 ```
 
-> **防幻觉保障**：LLM 仅负责撰写主题标题、三幕剧润色、短评与人格文案，所有统计数字（对话数、占比、连击天数、最晚时刻等）全部强绑定自确定性统计引擎，绝不由 LLM 编造。若某次调用失败或超额，会自动优雅回退至纯本地归纳。
+> **无痕与防幻觉保障**：复用本机 `claude` / `codex` CLI 时会自动附带 `--no-session-persistence` / `--ephemeral` 防止污染本地聊天记录。LLM 仅负责撰写主题标题、三幕剧润色、短评与人格文案，所有统计数字全部强绑定自确定性统计引擎，调用失败会自动回退至纯本地归纳。
 
 ---
 
@@ -152,9 +176,12 @@ pnpm wrapped bundle --year 2026 --privacy
 
 默认输出至 `~/.vibe-wrapped/vibe-wrapped-2026.html` 与 `packages/web/dist-standalone/vibe-wrapped-2026.html`，**双击即可在浏览器断网打开，无需启动本地服务**。
 
-### 2. 导出纯矢量 SVG 年度总览海报
+### 2. 导出纯矢量 SVG 年度总览海报与长 Landing 图
 
 ```bash
+# 长 Landing 图（1080px 宽自适应长图，重点突出年度人格、高频词星图与 AI 口头禅）
+pnpm wrapped export-svg --year 2026 --aspect long
+
 # 9:16 竖版海报（1080×1920，默认午夜流光皮肤）
 pnpm wrapped export-svg --year 2026
 
@@ -181,7 +208,7 @@ pnpm wrapped <command> [options]
 | `scan` | 仅扫描本机 Agent 日志并增量写入本地 SQLite | `--year <YYYY>`、`--agents <list>`、`--db <path>` |
 | `analyze` | 基于本地数据库生成年度报告 JSON | `--year`、`--tz Asia/Shanghai`、`--cutoff 5`、`--llm`、`--no-llm`、`--llm-provider`、`--llm-model`、`--llm-base-url`、`--embed-ollama`、`--dry-run`、`--privacy`、`--out <path>` |
 | `run` | 一键执行 `scan` + `analyze` 并同步到 Web 目录 | 支持 `scan` 与 `analyze` 全部参数，外加 `--demo` |
-| `export-svg` | 导出 100% 纯矢量 SVG 总结海报 | `--year`、`--theme midnight\|editorial\|terminal`、`--aspect 9:16\|16:9`、`--privacy`、`--in <json>`、`--out <svg>` |
+| `export-svg` | 导出 100% 纯矢量 SVG 总结海报或长 Landing 图 | `--year`、`--theme midnight\|editorial\|terminal`、`--aspect 9:16\|16:9\|long`、`--privacy`、`--in <json>`、`--out <svg>` |
 | `bundle` | 构建并内联数据为单文件离线 HTML | `--year`、`--privacy`、`--in <json>`、`--out <htmlPath>` |
 
 查看完整帮助：`pnpm wrapped --help`

@@ -6,6 +6,7 @@ import {
   FileJson,
   Layers,
   LayoutGrid,
+  ScrollText,
   Shield,
   ShieldOff,
   Check,
@@ -26,6 +27,7 @@ import { resolveSlides } from './lib/slides';
 import { CARD_THEMES, THEME_ORDER } from './lib/themes';
 import { StoryDeck } from './components/StoryDeck';
 import { CardGallery, type BatchExportProgress } from './components/CardGallery';
+import { LongLandingView } from './components/LongLandingView';
 import { ExportStage, type ExportJob } from './components/ExportStage';
 
 declare global {
@@ -34,7 +36,7 @@ declare global {
   }
 }
 
-type ViewMode = 'story' | 'gallery';
+type ViewMode = 'story' | 'gallery' | 'landing';
 type DataSourceStatus = 'loading' | 'offline' | 'imported' | 'real' | 'demo';
 
 interface ToastState {
@@ -368,6 +370,21 @@ export function App() {
     }
   }, [data, theme, privacyMask, aspect, showToast]);
 
+  const handleExportLongSvg = useCallback(() => {
+    try {
+      const svg = renderSummaryPosterSvg(data, {
+        theme,
+        privacyMask,
+        aspect: 'long',
+      });
+      const filename = `vibe-wrapped-${data.meta.year}-landing-${theme}.svg`;
+      triggerBlobDownload(svg, 'image/svg+xml;charset=utf-8', filename);
+      showToast('已导出矢量年度长图 SVG');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '导出矢量长图失败，请重试', 'error');
+    }
+  }, [data, theme, privacyMask, showToast]);
+
   const handleExportJson = useCallback(() => {
     const filename = `wrapped-${data.meta.year}.json`;
     triggerBlobDownload(
@@ -520,6 +537,18 @@ export function App() {
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>卡片墙</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('landing')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                viewMode === 'landing'
+                  ? 'bg-zinc-100 text-zinc-950 font-semibold shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              <span>年度长图</span>
+            </button>
           </div>
 
           {/* Right: Import JSON, Theme Swatches, Privacy Mask, Context Action */}
@@ -599,7 +628,7 @@ export function App() {
                   {isExportingCurrent ? '导出中' : isExportedCurrent ? '已导出' : '导出 PNG'}
                 </span>
               </button>
-            ) : (
+            ) : viewMode === 'gallery' ? (
               <div
                 className="hidden sm:inline-flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10"
                 role="group"
@@ -620,7 +649,7 @@ export function App() {
                   </button>
                 ))}
               </div>
-            )}
+            ) : null}
           </div>
         </header>
 
@@ -642,7 +671,7 @@ export function App() {
               theme={theme}
               privacyMask={privacyMask}
             />
-          ) : (
+          ) : viewMode === 'gallery' ? (
             <CardGallery
               data={data}
               slides={slides}
@@ -657,6 +686,14 @@ export function App() {
               onExportSvgPoster={handleExportSvgPoster}
               onExportJson={handleExportJson}
               onOpenInStory={handleOpenInStory}
+            />
+          ) : (
+            <LongLandingView
+              data={data}
+              theme={theme}
+              privacyMask={privacyMask}
+              onExportLongSvg={handleExportLongSvg}
+              onNotify={showToast}
             />
           )}
         </main>

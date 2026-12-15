@@ -1135,7 +1135,10 @@ export async function enrichWithLlmNarrative(
     };
   }
 
-  const client = await resolveLlmProvider(llmOptions);
+  const client = await resolveLlmProvider({
+    ...llmOptions,
+    preferredAgents: llmOptions.preferredAgents ?? baseReport.meta.detectedAgents,
+  });
   if (!client) {
     return {
       narrative: deterministicNarrative,
@@ -1148,66 +1151,81 @@ export async function enrichWithLlmNarrative(
   const projectAliasMap = buildProjectAliasMap(draft, baseReport);
   let anyCallSucceeded = false;
 
-  // Call 1 — 年度主题命名与季度演进
+  // Call 1 & Call 2 are independent — run concurrently to cut CLI / API latency
   const hasClusterOrQuarterData =
     draft.clusters.length > 0 || draft.quarterlyCounts.some((q) => q.sessionCount > 0);
-  if (hasClusterOrQuarterData) {
-    try {
-      llmOptions.onProgress?.('LLM Call 1/3：提炼年度探索方向与季度演进...');
-      const prompt1 = buildCall1Prompts(draft, projectAliasMap, baseReport.meta.year);
-      const res1 = await client.callJson({
-        systemPrompt: prompt1.systemPrompt,
-        userPrompt: prompt1.userPrompt,
-        temperature: 0.4,
-      });
-      const updated1 = applyCall1Output(
-        res1.data,
-        mergedNarrative.themes,
-        mergedNarrative.quarterlyShift
-      );
-      mergedNarrative = {
-        ...mergedNarrative,
-        themes: updated1.themes,
-        quarterlyShift: updated1.quarterlyShift,
-      };
-      if (updated1.applied) {
-        anyCallSucceeded = true;
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      llmOptions.onProgress?.(`LLM Call 1 回退至本地归纳：${msg}`);
+  const hasStoryCandidates =
+    draft.debugCandidates.length > 0 || draft.humanQuoteCandidates.length > 0;
+
+  if (hasClusterOrQuarterData || hasStoryCandidates) {
+    llmOptions.onProgress?.('LLM Call 1 & 2/3 并行执行：提炼年度探索方向、排障三幕剧与人类高光...');
+  }
+
+  const [call1Result, call2Result] = await Promise.all([
+    hasClusterOrQuarterData
+      ? (async () => {
+          try {
+            const prompt1 = buildCall1Prompts(draft, projectAliasMap, baseReport.meta.year);
+            const res1 = await client.callJson({
+              systemPrompt: prompt1.systemPrompt,
+              userPrompt: prompt1.userPrompt,
+              temperature: 0.4,
+            });
+            return applyCall1Output(
+              res1.data,
+              deterministicNarrative.themes,
+              deterministicNarrative.quarterlyShift
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            llmOptions.onProgress?.(`LLM Call 1 回退至本地归纳：${msg}`);
+            return null;
+          }
+        })()
+      : Promise.resolve(null),
+    hasStoryCandidates
+      ? (async () => {
+          try {
+            const prompt2 = buildCall2Prompts(draft, projectAliasMap, baseReport.meta.year);
+            const res2 = await client.callJson({
+              systemPrompt: prompt2.systemPrompt,
+              userPrompt: prompt2.userPrompt,
+              temperature: 0.5,
+            });
+            return applyCall2Output(
+              res2.data,
+              draft,
+              deterministicNarrative.debugStory,
+              deterministicNarrative.humanHighlights
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            llmOptions.onProgress?.(`LLM Call 2 回退至本地归纳：${msg}`);
+            return null;
+          }
+        })()
+      : Promise.resolve(null),
+  ]);
+
+  if (call1Result) {
+    mergedNarrative = {
+      ...mergedNarrative,
+      themes: call1Result.themes,
+      quarterlyShift: call1Result.quarterlyShift,
+    };
+    if (call1Result.applied) {
+      anyCallSucceeded = true;
     }
   }
 
-  // Call 2 — 硬核排障三幕剧 + 有趣人类发言精选
-  const hasStoryCandidates =
-    draft.debugCandidates.length > 0 || draft.humanQuoteCandidates.length > 0;
-  if (hasStoryCandidates) {
-    try {
-      llmOptions.onProgress?.('LLM Call 2/3：编排硬核排障三幕剧与有趣人类发言录...');
-      const prompt2 = buildCall2Prompts(draft, projectAliasMap, baseReport.meta.year);
-      const res2 = await client.callJson({
-        systemPrompt: prompt2.systemPrompt,
-        userPrompt: prompt2.userPrompt,
-        temperature: 0.5,
-      });
-      const updated2 = applyCall2Output(
-        res2.data,
-        draft,
-        mergedNarrative.debugStory,
-        mergedNarrative.humanHighlights
-      );
-      mergedNarrative = {
-        ...mergedNarrative,
-        debugStory: updated2.debugStory,
-        humanHighlights: updated2.humanHighlights,
-      };
-      if (updated2.applied) {
-        anyCallSucceeded = true;
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      llmOptions.onProgress?.(`LLM Call 2 回退至本地归纳：${msg}`);
+  if (call2Result) {
+    mergedNarrative = {
+      ...mergedNarrative,
+      debugStory: call2Result.debugStory,
+      humanHighlights: call2Result.humanHighlights,
+    };
+    if (call2Result.applied) {
+      anyCallSucceeded = true;
     }
   }
 

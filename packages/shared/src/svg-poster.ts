@@ -9,7 +9,7 @@ import {
 export interface SvgPosterOptions {
   theme?: CardTheme;
   privacyMask?: boolean;
-  aspect?: '9:16' | '16:9';
+  aspect?: '9:16' | '16:9' | 'long';
 }
 
 const FONT_POSTER =
@@ -984,7 +984,7 @@ function renderVerticalPoster(
     `<text x="88" y="228" font-family="${FONT_MONO}" font-size="12.5" font-weight="700" letter-spacing="1.6" fill="${theme.accent}">${escapeXml(`ANNUAL CODING PERSONA // ${data.persona.archetypeId.toUpperCase()}`)}</text>`
   );
 
-  const chronoLabel = `${data.activityDistribution.chronotype.label} · PEAK ${pad2(data.activityDistribution.chronotype.peakHour)}:00`;
+  const chronoLabel = `PEAK ${pad2(data.activityDistribution.chronotype.peakHour)}:00 · 静默 ${data.activityDistribution.quietWindow.label}`;
   const chronoW = Math.round(measureVisualUnits(chronoLabel) * 12 + 28);
   parts.push(
     `<rect x="${998 - chronoW}" y="210" width="${chronoW}" height="26" rx="13" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
@@ -1400,7 +1400,7 @@ function renderWidescreenPoster(
     `<text x="68" y="144" font-family="${FONT_MONO}" font-size="12" font-weight="700" letter-spacing="1.4" fill="${theme.accent}">${escapeXml(`ANNUAL CODING PERSONA // ${data.persona.archetypeId.toUpperCase()}`)}</text>`
   );
   parts.push(
-    `<text x="764" y="144" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">${escapeXml(`${data.activityDistribution.chronotype.label} · PEAK ${pad2(data.activityDistribution.chronotype.peakHour)}:00`)}</text>`
+    `<text x="764" y="144" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">${escapeXml(`PEAK ${pad2(data.activityDistribution.chronotype.peakHour)}:00 · 静默 ${data.activityDistribution.quietWindow.label}`)}</text>`
   );
   parts.push(
     `<text x="68" y="202" font-family="${titleFont}" font-size="${personaTitleSize}" font-weight="800" fill="${theme.textPrimary}">${escapeXml(truncateText(personaTitle, 17))}</text>`
@@ -1668,6 +1668,693 @@ function renderWidescreenPoster(
   return parts.join('\n');
 }
 
+function renderLongLandingPoster(
+  data: WrappedReportData,
+  theme: SvgThemePalette,
+  privacyMask: boolean
+): string {
+  const W = 1080;
+  const PAD_X = 56;
+  const CONTENT_W = W - PAD_X * 2; // 968
+  const maskText = buildProjectAliasReplacer(data, privacyMask);
+  const titleFont = theme.useMonoTitles ? FONT_MONO : FONT_POSTER;
+  const quoteFont = theme.useSerifQuotes ? FONT_SERIF : FONT_POSTER;
+
+  const year = data.meta.year;
+  const dateRange = formatDateRange(data.meta.dateRangeStart, data.meta.dateRangeEnd);
+  const personaTitle = maskText(data.persona.title);
+  const personaTitleSize = measureVisualUnits(personaTitle) > 12 ? 50 : 62;
+  const personaSubtitle = truncateText(maskText(data.persona.subtitle), 40);
+  const oneLinerLines = wrapText(maskText(data.persona.yearOneLiner), 42, 2);
+  const traits = data.persona.traits.slice(0, 3);
+
+  const kpiStreakRange =
+    data.overview.longestStreakDays > 0 && data.overview.longestStreakRange.start
+      ? `${data.overview.longestStreakRange.start.slice(5)} ~ ${data.overview.longestStreakRange.end.slice(5)}`
+      : '持续探索中';
+  const kpiLateSub = data.lateNightRecord.hasRecord
+    ? `全年 ${data.lateNightRecord.lateNightTotalNights} 个凌晨`
+    : '作息规律';
+  const kpiBusiestSub = data.activityDistribution.busiestDay.date
+    ? `最忙 ${formatShortDate(data.activityDistribution.busiestDay.date)} (${formatNum(data.activityDistribution.busiestDay.count)})`
+    : `共 ${formatNum(data.overview.totalSessions)} 场对话`;
+
+  const techTerms = data.vocabulary.topTechTerms.slice(0, 16);
+  const topLanguages = data.vocabulary.topLanguages.slice(0, 5);
+  const catchphrases = data.vocabulary.catchphrases.slice(0, 6);
+  const tone = data.vocabulary.toneProfile;
+  const themeSection = resolveThemeRows(data, theme, maskText);
+  const maxThemeShare = Math.max(1, ...themeSection.rows.map((r) => r.sharePct));
+  const narrative = data.narrative;
+
+  const bodyParts: string[] = [];
+  let cursorY = 56;
+
+  // =========================================================================
+  // 1. Editorial Header
+  // =========================================================================
+  bodyParts.push(`<g id="header">`);
+  bodyParts.push(
+    `<text x="${PAD_X}" y="${cursorY + 34}" font-family="${titleFont}" font-size="34" font-weight="800" letter-spacing="2.5" fill="${theme.textPrimary}">VIBE WRAPPED <tspan fill="${theme.accent}">${year}</tspan></text>`
+  );
+  bodyParts.push(
+    `<text x="${PAD_X}" y="${cursorY + 62}" font-family="${FONT_MONO}" font-size="14" fill="${theme.textMuted}">${escapeXml(`${dateRange}  ·  ${data.meta.timezone}  ·  ANNUAL LANDING RECAP`)}</text>`
+  );
+
+  if (privacyMask) {
+    bodyParts.push(
+      `<rect x="858" y="${cursorY + 6}" width="166" height="28" rx="14" fill="${theme.accent}" fill-opacity="0.14" stroke="${theme.accent}" stroke-opacity="0.45" stroke-width="1"/>`
+    );
+    bodyParts.push(`<circle cx="876" cy="${cursorY + 20}" r="4" fill="${theme.accent}"/>`);
+    bodyParts.push(
+      `<text x="888" y="${cursorY + 24.5}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" letter-spacing="1" fill="${theme.accent}">PRIVACY MASKED</text>`
+    );
+  } else {
+    bodyParts.push(
+      `<text x="1024" y="${cursorY + 24}" text-anchor="end" font-family="${FONT_MONO}" font-size="12.5" fill="${theme.textMuted}">${escapeXml(data.meta.llmEnriched ? `LLM NARRATIVE · ${data.meta.llmProvider?.toUpperCase() ?? 'ENRICHED'}` : 'LOCAL-FIRST RECAP')}</text>`
+    );
+  }
+
+  bodyParts.push(renderAgentBadges(data.meta.detectedAgents, PAD_X, cursorY + 78, 'left', 7, theme));
+  cursorY += 126;
+  bodyParts.push(
+    `<line x1="${PAD_X}" y1="${cursorY}" x2="${W - PAD_X}" y2="${cursorY}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(`</g>`);
+  cursorY += 24;
+
+  // =========================================================================
+  // 2. Hero Spotlight: Annual Coding Persona + 3 Evidence Traits
+  // =========================================================================
+  const heroStartY = cursorY;
+  const traitCardH = traits.length > 0 ? 116 : 0;
+  const heroBoxH = 248 + (traits.length > 0 ? traitCardH + 22 : 0);
+
+  bodyParts.push(`<g id="persona-hero">`);
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${heroStartY}" width="${CONTENT_W}" height="${heroBoxH}" rx="26" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.borderStrong}" stroke-opacity="${theme.borderStrongOpacity}" stroke-width="1.3"/>`
+  );
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${heroStartY + 26}" width="7" height="${heroBoxH - 52}" rx="3.5" fill="url(#accent-bar)"/>`
+  );
+
+  // Eyebrow + Chronotype pill
+  bodyParts.push(
+    `<text x="88" y="${heroStartY + 42}" font-family="${FONT_MONO}" font-size="13" font-weight="700" letter-spacing="1.8" fill="${theme.accent}">${escapeXml(`ANNUAL CODING PERSONA // ${data.persona.archetypeId.toUpperCase()}`)}</text>`
+  );
+  const chronoLabel = `PEAK ${pad2(data.activityDistribution.chronotype.peakHour)}:00 · 静默 ${data.activityDistribution.quietWindow.label}`;
+  const chronoW = Math.round(measureVisualUnits(chronoLabel) * 12 + 30);
+  bodyParts.push(
+    `<rect x="${998 - chronoW}" y="${heroStartY + 22}" width="${chronoW}" height="28" rx="14" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<text x="${998 - chronoW / 2}" y="${heroStartY + 40.5}" text-anchor="middle" font-family="${FONT_MONO}" font-size="11.5" font-weight="600" fill="${theme.textSecondary}">${escapeXml(chronoLabel)}</text>`
+  );
+
+  // Oversized Persona Title & Subtitle
+  bodyParts.push(
+    `<text x="88" y="${heroStartY + 114}" font-family="${titleFont}" font-size="${personaTitleSize}" font-weight="800" fill="${theme.textPrimary}">${escapeXml(truncateText(personaTitle, 18))}</text>`
+  );
+  bodyParts.push(
+    `<text x="88" y="${heroStartY + 152}" font-family="${FONT_SANS}" font-size="21" font-weight="500" fill="${theme.textSecondary}">${escapeXml(personaSubtitle)}</text>`
+  );
+
+  // Year One-Liner Quote Banner
+  bodyParts.push(
+    `<rect x="88" y="${heroStartY + 174}" width="908" height="60" rx="14" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<rect x="88" y="${heroStartY + 184}" width="4" height="40" rx="2" fill="${theme.accent}"/>`
+  );
+  if (oneLinerLines.length === 1) {
+    bodyParts.push(
+      `<text x="108" y="${heroStartY + 210}" font-family="${quoteFont}" font-size="18.5" font-weight="600" fill="${theme.textPrimary}">${escapeXml(oneLinerLines[0])}</text>`
+    );
+  } else {
+    oneLinerLines.forEach((line, idx) => {
+      bodyParts.push(
+        `<text x="108" y="${heroStartY + 199 + idx * 23}" font-family="${quoteFont}" font-size="16.5" font-weight="600" fill="${theme.textPrimary}">${escapeXml(line)}</text>`
+      );
+    });
+  }
+
+  // 3 Evidence-Backed Trait Cards
+  if (traits.length > 0) {
+    const traitY = heroStartY + 250;
+    const traitGap = 14;
+    const traitW = (908 - traitGap * (traits.length - 1)) / traits.length;
+    const traitColors = [theme.accent, theme.accentSecondary, theme.accentTertiary];
+
+    traits.forEach((tr, idx) => {
+      const tx = 88 + idx * (traitW + traitGap);
+      const tColor = traitColors[idx % traitColors.length];
+      bodyParts.push(
+        `<rect x="${tx.toFixed(1)}" y="${traitY}" width="${traitW.toFixed(1)}" height="${traitCardH}" rx="16" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+      );
+      bodyParts.push(
+        `<text x="${(tx + 16).toFixed(1)}" y="${traitY + 26}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" fill="${tColor}">0${idx + 1}</text>`
+      );
+      bodyParts.push(
+        `<text x="${(tx + 40).toFixed(1)}" y="${traitY + 27}" font-family="${FONT_SANS}" font-size="16" font-weight="700" fill="${theme.textPrimary}">${escapeXml(truncateText(maskText(tr.label), 12))}</text>`
+      );
+      const evLines = wrapText(maskText(tr.evidence), 16, 3);
+      evLines.forEach((line, lIdx) => {
+        bodyParts.push(
+          `<text x="${(tx + 16).toFixed(1)}" y="${traitY + 54 + lIdx * 20}" font-family="${FONT_SANS}" font-size="13.5" fill="${theme.textSecondary}">${escapeXml(line)}</text>`
+        );
+      });
+    });
+  }
+  bodyParts.push(`</g>`);
+  cursorY = heroStartY + heroBoxH + 22;
+
+  // =========================================================================
+  // 3. 4-Box KPI Strip + Meta Subtitle Bar
+  // =========================================================================
+  bodyParts.push(`<g id="kpi-strip">`);
+  const kpis = [
+    {
+      label: '总提问数',
+      tag: 'PROMPTS',
+      value: formatNum(data.overview.totalUserMessages),
+      unit: '',
+      sub: `${formatNum(data.overview.totalSessions)} 场对话`,
+      color: theme.accent,
+    },
+    {
+      label: '活跃天数',
+      tag: 'ACTIVE DAYS',
+      value: formatNum(data.overview.activeDays),
+      unit: '天',
+      sub: kpiBusiestSub,
+      color: theme.accentSecondary,
+    },
+    {
+      label: '最晚时刻',
+      tag: 'LATE NIGHT',
+      value: data.lateNightRecord.displayTime || '--:--',
+      unit: '',
+      sub: kpiLateSub,
+      color: theme.accentTertiary,
+    },
+    {
+      label: '最长连击',
+      tag: 'STREAK',
+      value: formatNum(data.overview.longestStreakDays),
+      unit: '天',
+      sub: kpiStreakRange,
+      color: theme.accentWarm,
+    },
+  ];
+
+  kpis.forEach((kpi, idx) => {
+    const x = PAD_X + idx * 246;
+    const y = cursorY;
+    const w = 230;
+    const h = 136;
+    bodyParts.push(
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+    );
+    bodyParts.push(`<rect x="${x + 18}" y="${y}" width="44" height="3" rx="1.5" fill="${kpi.color}"/>`);
+    bodyParts.push(
+      `<text x="${x + 18}" y="${y + 30}" font-family="${FONT_SANS}" font-size="14" font-weight="600" fill="${theme.textSecondary}">${escapeXml(kpi.label)}</text>`
+    );
+    bodyParts.push(
+      `<text x="${x + w - 18}" y="${y + 30}" text-anchor="end" font-family="${FONT_MONO}" font-size="10.5" fill="${theme.textMuted}">${escapeXml(kpi.tag)}</text>`
+    );
+    const valSize = kpi.value.length >= 7 ? 36 : 42;
+    bodyParts.push(
+      `<text x="${x + 18}" y="${y + 88}" font-family="${FONT_POSTER}" font-size="${valSize}" font-weight="800" fill="${kpi.color}">${escapeXml(kpi.value)}${
+        kpi.unit
+          ? `<tspan dx="4" font-family="${FONT_SANS}" font-size="18" font-weight="600" fill="${theme.textSecondary}">${escapeXml(kpi.unit)}</tspan>`
+          : ''
+      }</text>`
+    );
+    bodyParts.push(
+      `<text x="${x + 18}" y="${y + 118}" font-family="${FONT_SANS}" font-size="12.5" fill="${theme.textMuted}">${escapeXml(truncateText(kpi.sub, 16))}</text>`
+    );
+  });
+
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${cursorY + 148}" width="${CONTENT_W}" height="38" rx="11" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<text x="540" y="${cursorY + 172}" text-anchor="middle" font-family="${FONT_MONO}" font-size="13.5" font-weight="500" fill="${theme.textSecondary}">${escapeXml(truncateText(buildMetaSubtitle(data), 76))}</text>`
+  );
+  bodyParts.push(`</g>`);
+  cursorY += 208;
+
+  // =========================================================================
+  // 4. Core Spotlight: Annual High-Frequency Vocabulary Constellation + Languages
+  // =========================================================================
+  const vocabStartY = cursorY;
+  const featuredTerms = techTerms.slice(0, 4);
+  const secondaryTerms = techTerms.slice(4, 16);
+  const secondaryRows = Math.ceil(secondaryTerms.length / 4);
+  const hasLangBar = topLanguages.length > 0;
+  const vocabBoxH =
+    78 +
+    (featuredTerms.length > 0 ? 84 : 44) +
+    (secondaryRows > 0 ? secondaryRows * 52 + 12 : 0) +
+    (hasLangBar ? 74 : 18);
+
+  bodyParts.push(`<g id="annual-vocabulary">`);
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${vocabStartY}" width="${CONTENT_W}" height="${vocabBoxH}" rx="24" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.borderStrong}" stroke-opacity="${theme.borderStrongOpacity}" stroke-width="1.2"/>`
+  );
+  bodyParts.push(
+    `<text x="84" y="${vocabStartY + 38}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" letter-spacing="1.6" fill="${theme.accentSecondary}">SIGNATURE VOCABULARY // TOP ${Math.max(1, techTerms.length)}</text>`
+  );
+  bodyParts.push(
+    `<text x="84" y="${vocabStartY + 68}" font-family="${titleFont}" font-size="28" font-weight="800" fill="${theme.textPrimary}">年度高频词星图</text>`
+  );
+
+  // Category legend dots
+  const legendEntries: Array<{ key: 'stack' | 'action' | 'domain'; label: string; x: number }> = [
+    { key: 'stack', label: '技术栈', x: 774 },
+    { key: 'action', label: '工程动作', x: 856 },
+    { key: 'domain', label: '领域词', x: 944 },
+  ];
+  for (const le of legendEntries) {
+    const toneStyle = theme.categories[le.key];
+    bodyParts.push(`<circle cx="${le.x}" cy="${vocabStartY + 60}" r="4.5" fill="${toneStyle.dot}"/>`);
+    bodyParts.push(
+      `<text x="${le.x + 11}" y="${vocabStartY + 64.5}" font-family="${FONT_SANS}" font-size="12.5" fill="${theme.textMuted}">${le.label}</text>`
+    );
+  }
+
+  let vInnerY = vocabStartY + 86;
+
+  if (featuredTerms.length === 0) {
+    bodyParts.push(
+      `<text x="84" y="${vInnerY + 26}" font-family="${FONT_SANS}" font-size="15" fill="${theme.textMuted}">暂无足够语料统计高频技术词</text>`
+    );
+    vInnerY += 44;
+  } else {
+    // Top 4 Hero Word Cards
+    const heroGap = 12;
+    const heroW = (912 - heroGap * 3) / 4;
+    featuredTerms.forEach((item, idx) => {
+      const fx = 84 + idx * (heroW + heroGap);
+      const toneStyle = theme.categories[item.category];
+      bodyParts.push(
+        `<rect x="${fx.toFixed(1)}" y="${vInnerY}" width="${heroW.toFixed(1)}" height="70" rx="16" fill="${toneStyle.fill}" fill-opacity="${Math.min(0.24, toneStyle.fillOpacity + 0.06)}" stroke="${toneStyle.stroke}" stroke-opacity="${Math.min(0.6, toneStyle.strokeOpacity + 0.12)}" stroke-width="1.2"/>`
+      );
+      bodyParts.push(
+        `<text x="${(fx + 16).toFixed(1)}" y="${vInnerY + 26}" font-family="${FONT_MONO}" font-size="11" font-weight="700" fill="${toneStyle.dot}">#${idx + 1}</text>`
+      );
+      bodyParts.push(
+        `<text x="${(fx + heroW - 14).toFixed(1)}" y="${vInnerY + 26}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" font-weight="700" fill="${theme.textSecondary}">×${formatNum(item.count)}</text>`
+      );
+      bodyParts.push(
+        `<text x="${(fx + 16).toFixed(1)}" y="${vInnerY + 55}" font-family="${FONT_SANS}" font-size="21" font-weight="800" fill="${toneStyle.text}">${escapeXml(truncateText(item.term, 9))}</text>`
+      );
+    });
+    vInnerY += 84;
+
+    // Remaining Top 5..16 Pill Grid (4 cols)
+    secondaryTerms.forEach((item, idx) => {
+      const col = idx % 4;
+      const row = Math.floor(idx / 4);
+      const px = 84 + col * 231;
+      const py = vInnerY + row * 52;
+      const pw = 219;
+      const ph = 40;
+      const toneStyle = theme.categories[item.category];
+      bodyParts.push(
+        `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="20" fill="${toneStyle.fill}" fill-opacity="${toneStyle.fillOpacity}" stroke="${toneStyle.stroke}" stroke-opacity="${toneStyle.strokeOpacity}" stroke-width="1"/>`
+      );
+      bodyParts.push(`<circle cx="${px + 16}" cy="${py + 20}" r="4" fill="${toneStyle.dot}"/>`);
+      bodyParts.push(
+        `<text x="${px + 28}" y="${py + 25}" font-family="${FONT_SANS}" font-size="14.5" font-weight="700" fill="${toneStyle.text}">${escapeXml(truncateText(item.term, 9))}</text>`
+      );
+      bodyParts.push(
+        `<text x="${px + pw - 14}" y="${py + 24.5}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">×${formatNum(item.count)}</text>`
+      );
+    });
+    if (secondaryRows > 0) {
+      vInnerY += secondaryRows * 52 + 10;
+    }
+  }
+
+  // Programming Languages Strip
+  if (hasLangBar) {
+    const langColors = [
+      theme.accentSecondary,
+      theme.accent,
+      theme.accentTertiary,
+      theme.accentWarm,
+      '#f472b6',
+    ];
+    const barTotalW = 912;
+    bodyParts.push(
+      `<line x1="84" y1="${vInnerY}" x2="996" y2="${vInnerY}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+    );
+    bodyParts.push(
+      `<text x="84" y="${vInnerY + 24}" font-family="${FONT_SANS}" font-size="13" font-weight="600" fill="${theme.textSecondary}">高频编程语言分布</text>`
+    );
+
+    let barX = 84;
+    const shareSum = Math.max(1, topLanguages.reduce((acc, l) => acc + Math.max(1, l.sharePct), 0));
+    topLanguages.forEach((lang, idx) => {
+      const segW = Math.max(24, (Math.max(1, lang.sharePct) / shareSum) * (barTotalW - (topLanguages.length - 1) * 4));
+      const drawW = idx === topLanguages.length - 1 ? Math.max(12, 84 + barTotalW - barX) : segW;
+      bodyParts.push(
+        `<rect x="${barX.toFixed(1)}" y="${vInnerY + 34}" width="${drawW.toFixed(1)}" height="10" rx="5" fill="${langColors[idx % langColors.length]}"/>`
+      );
+      barX += drawW + 4;
+    });
+
+    let legX = 84;
+    topLanguages.forEach((lang, idx) => {
+      const label = `${lang.lang} ${lang.sharePct.toFixed(0)}%`;
+      if (legX > 920) return;
+      bodyParts.push(
+        `<circle cx="${legX + 5}" cy="${vInnerY + 59}" r="4" fill="${langColors[idx % langColors.length]}"/>`
+      );
+      bodyParts.push(
+        `<text x="${legX + 15}" y="${vInnerY + 63}" font-family="${FONT_MONO}" font-size="12.5" fill="${theme.textSecondary}">${escapeXml(label)}</text>`
+      );
+      legX += Math.round(label.length * 8.2 + 42);
+    });
+  }
+  bodyParts.push(`</g>`);
+  cursorY = vocabStartY + vocabBoxH + 22;
+
+  // =========================================================================
+  // 5. Core Spotlight: AI Catchphrases Showcase + Prompt Style Profile
+  // =========================================================================
+  const cpStartY = cursorY;
+  const topCatchphrase = catchphrases[0];
+  const restCatchphrases = catchphrases.slice(1, 6);
+  const restRows = restCatchphrases.length > 0 ? Math.ceil(restCatchphrases.length / 2) : 0;
+  const cpBoxH =
+    82 +
+    (topCatchphrase ? 106 : 56) +
+    (restRows > 0 ? restRows * 56 + 12 : 0) +
+    52;
+
+  bodyParts.push(`<g id="ai-catchphrases">`);
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${cpStartY}" width="${CONTENT_W}" height="${cpBoxH}" rx="24" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.borderStrong}" stroke-opacity="${theme.borderStrongOpacity}" stroke-width="1.2"/>`
+  );
+  bodyParts.push(
+    `<text x="84" y="${cpStartY + 38}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" letter-spacing="1.6" fill="${theme.accent}">SIGNATURE CATCHPHRASES // PROMPT HABITS</text>`
+  );
+  bodyParts.push(
+    `<text x="84" y="${cpStartY + 68}" font-family="${titleFont}" font-size="28" font-weight="800" fill="${theme.textPrimary}">你的 AI 口头禅</text>`
+  );
+  bodyParts.push(
+    `<text x="996" y="${cpStartY + 66}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">${escapeXml(`平均提问 ${Math.round(tone.avgPromptChars)} 字 · 礼貌度 ${Math.round(tone.politenessScore)} · 代码率 ${tone.codePasteRatio.toFixed(0)}%`)}</text>`
+  );
+
+  let cpY = cpStartY + 86;
+  if (!topCatchphrase) {
+    bodyParts.push(
+      `<text x="84" y="${cpY + 30}" font-family="${FONT_SANS}" font-size="15" fill="${theme.textMuted}">暂无明显重复口头禅，提问方式高度多样化</text>`
+    );
+    cpY += 56;
+  } else {
+    // Featured #1 Catchphrase Banner
+    bodyParts.push(
+      `<rect x="84" y="${cpY}" width="912" height="92" rx="18" fill="${theme.accent}" fill-opacity="0.12" stroke="${theme.accent}" stroke-opacity="0.45" stroke-width="1.4"/>`
+    );
+    bodyParts.push(
+      `<text x="108" y="${cpY + 28}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="${theme.accent}">NO.1 MOST REPEATED PHRASE</text>`
+    );
+    bodyParts.push(
+      `<text x="108" y="${cpY + 68}" font-family="${quoteFont}" font-size="30" font-weight="800" fill="${theme.textPrimary}">${escapeXml(`“${truncateText(maskText(topCatchphrase.phrase), 24)}”`)}</text>`
+    );
+    // Count badge on right
+    const countText = `×${formatNum(topCatchphrase.count)}`;
+    const countW = Math.max(88, Math.round(measureVisualUnits(countText) * 18 + 32));
+    bodyParts.push(
+      `<rect x="${974 - countW}" y="${cpY + 24}" width="${countW}" height="44" rx="22" fill="${theme.accent}"/>`
+    );
+    bodyParts.push(
+      `<text x="${974 - countW / 2}" y="${cpY + 53}" text-anchor="middle" font-family="${FONT_POSTER}" font-size="24" font-weight="800" fill="${theme.isDark ? '#06120c' : '#ffffff'}">${escapeXml(countText)}</text>`
+    );
+    cpY += 106;
+
+    // #2 ~ #6 Catchphrase Sticker Chips (2 cols)
+    restCatchphrases.forEach((cp, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const cx = 84 + col * 462;
+      const cy = cpY + row * 56;
+      const cw = 450;
+      const ch = 44;
+      bodyParts.push(
+        `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="14" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+      );
+      bodyParts.push(
+        `<text x="${cx + 16}" y="${cy + 27}" font-family="${FONT_MONO}" font-size="12" font-weight="700" fill="${theme.accent}">#${idx + 2}</text>`
+      );
+      bodyParts.push(
+        `<text x="${cx + 46}" y="${cy + 28}" font-family="${FONT_SANS}" font-size="16" font-weight="700" fill="${theme.textPrimary}">${escapeXml(`“${truncateText(maskText(cp.phrase), 19)}”`)}</text>`
+      );
+      bodyParts.push(
+        `<text x="${cx + cw - 16}" y="${cy + 27}" text-anchor="end" font-family="${FONT_MONO}" font-size="13.5" font-weight="700" fill="${theme.accentSecondary}">×${formatNum(cp.count)}</text>`
+      );
+    });
+    if (restRows > 0) {
+      cpY += restRows * 56 + 10;
+    }
+  }
+
+  // Prompt Tone Bar
+  const toneLabel =
+    tone.politenessScore >= 55
+      ? '礼貌协作派'
+      : tone.avgPromptChars >= 120
+        ? '上下文详述派'
+        : '精炼直球派';
+  bodyParts.push(
+    `<text x="84" y="${cpStartY + cpBoxH - 20}" font-family="${FONT_SANS}" font-size="13" fill="${theme.textMuted}">${escapeXml(`沟通风格：${toneLabel}  ·  高频项目：${truncateText(buildTopProjectsSummary(data, privacyMask, 3), 38)}`)}</text>`
+  );
+  bodyParts.push(`</g>`);
+  cursorY = cpStartY + cpBoxH + 22;
+
+  // =========================================================================
+  // 6. Full 365-Day Contribution Heatmap
+  // =========================================================================
+  const hmStartY = cursorY;
+  const hmBoxH = 246;
+  bodyParts.push(`<g id="heatmap">`);
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${hmStartY}" width="${CONTENT_W}" height="${hmBoxH}" rx="22" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<text x="84" y="${hmStartY + 38}" font-family="${titleFont}" font-size="21" font-weight="700" fill="${theme.textPrimary}">365 天编程热力图</text>`
+  );
+  bodyParts.push(
+    `<text x="262" y="${hmStartY + 37}" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">${escapeXml(`CONTRIBUTION MATRIX · ${year}`)}</text>`
+  );
+  bodyParts.push(renderHeatmapLegend(994, hmStartY + 26, theme, 12));
+  bodyParts.push(
+    renderHeatmapGrid(data, theme, {
+      gridX: 108,
+      gridY: hmStartY + 80,
+      availableWidth: 884,
+      cellSize: 13,
+      gap: 3.4,
+      monthLabelY: hmStartY + 68,
+      fontSize: 11.5,
+    })
+  );
+  const busiestMonthText = data.activityDistribution.busiestMonth.month
+    ? `最忙月份 ${data.activityDistribution.busiestMonth.month} (${formatNum(data.activityDistribution.busiestMonth.messages)} 条)`
+    : `${year} 年度记录`;
+  const wvw = data.activityDistribution.weekdayVsWeekend;
+  bodyParts.push(
+    `<text x="84" y="${hmStartY + 224}" font-family="${FONT_SANS}" font-size="13" fill="${theme.textMuted}">${escapeXml(`全年活跃 ${data.overview.activeDays} 天  ·  ${busiestMonthText}`)}</text>`
+  );
+  bodyParts.push(
+    `<text x="994" y="${hmStartY + 224}" text-anchor="end" font-family="${FONT_MONO}" font-size="12.5" fill="${theme.textMuted}">${escapeXml(`工作日均 ${wvw.weekdayAvgMessages.toFixed(1)} · 周末均 ${wvw.weekendAvgMessages.toFixed(1)}`)}</text>`
+  );
+  bodyParts.push(`</g>`);
+  cursorY = hmStartY + hmBoxH + 22;
+
+  // =========================================================================
+  // 7. Split Row: 24h Polar Clock (Left) + Top Themes / Agent Mix (Right)
+  // =========================================================================
+  const splitStartY = cursorY;
+  const splitH = 426;
+  bodyParts.push(`<g id="clock-and-themes">`);
+  bodyParts.push(
+    `<rect x="${PAD_X}" y="${splitStartY}" width="428" height="${splitH}" rx="22" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<text x="84" y="${splitStartY + 38}" font-family="${titleFont}" font-size="20" font-weight="700" fill="${theme.textPrimary}">24 小时生物钟</text>`
+  );
+  bodyParts.push(
+    `<text x="456" y="${splitStartY + 37}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" font-weight="600" fill="${theme.accent}">${escapeXml(`PEAK ${pad2(data.activityDistribution.chronotype.peakHour)}:00`)}</text>`
+  );
+  bodyParts.push(
+    renderPolarClock(data, theme, {
+      cx: 270,
+      cy: splitStartY + 216,
+      innerR: 54,
+      maxBarLen: 70,
+      strokeWidth: 8.5,
+      labelR: 142,
+      peakFontSize: 28,
+    })
+  );
+  bodyParts.push(
+    `<text x="270" y="${splitStartY + 400}" text-anchor="middle" font-family="${FONT_MONO}" font-size="12.5" fill="${theme.textMuted}">${escapeXml(`静默窗口 ${data.activityDistribution.quietWindow.label}  ·  ${data.activityDistribution.chronotype.label}`)}</text>`
+  );
+
+  // Right: Top 4 Themes
+  bodyParts.push(
+    `<rect x="504" y="${splitStartY}" width="520" height="${splitH}" rx="22" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<text x="532" y="${splitStartY + 38}" font-family="${titleFont}" font-size="20" font-weight="700" fill="${theme.textPrimary}">${escapeXml(themeSection.heading)}</text>`
+  );
+  bodyParts.push(
+    `<text x="996" y="${splitStartY + 37}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">${escapeXml(themeSection.eyebrow)}</text>`
+  );
+
+  const barMaxW = 464;
+  themeSection.rows.forEach((row, idx) => {
+    const ry = splitStartY + 68 + idx * 85;
+    const fillW = Math.max(8, (row.sharePct / maxThemeShare) * barMaxW);
+    bodyParts.push(`<circle cx="539" cy="${ry + 12}" r="5" fill="${row.color}"/>`);
+    bodyParts.push(
+      `<text x="554" y="${ry + 17}" font-family="${FONT_SANS}" font-size="16.5" font-weight="700" fill="${theme.textPrimary}">${escapeXml(truncateText(row.title, 18))}</text>`
+    );
+    bodyParts.push(
+      `<text x="996" y="${ry + 18}" text-anchor="end" font-family="${FONT_POSTER}" font-size="22" font-weight="800" fill="${row.color}">${row.sharePct.toFixed(1)}%</text>`
+    );
+    bodyParts.push(
+      `<text x="554" y="${ry + 40}" font-family="${FONT_SANS}" font-size="13" fill="${theme.textMuted}">${escapeXml(truncateText(row.subtitle, 24))}</text>`
+    );
+    bodyParts.push(
+      `<text x="996" y="${ry + 40}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">${escapeXml(row.metaRight)}</text>`
+    );
+    bodyParts.push(
+      `<rect x="532" y="${ry + 54}" width="${barMaxW}" height="9" rx="4.5" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}"/>`
+    );
+    bodyParts.push(
+      `<rect x="532" y="${ry + 54}" width="${fillW.toFixed(1)}" height="9" rx="4.5" fill="${row.color}"/>`
+    );
+  });
+  bodyParts.push(`</g>`);
+  cursorY = splitStartY + splitH + 22;
+
+  // =========================================================================
+  // 8. Condensed Narrative Highlights (Debug Spotlight + Human Quotes)
+  // =========================================================================
+  const hasDebug = Boolean(narrative?.debugStory.hasStory);
+  const topHighlights = (narrative?.humanHighlights ?? []).slice(0, 2);
+
+  if (hasDebug || topHighlights.length > 0) {
+    const hlStartY = cursorY;
+    const debugH = hasDebug ? 132 : 0;
+    const quotesH = topHighlights.length > 0 ? topHighlights.length * 98 + 30 : 0;
+    const hlBoxH = 68 + debugH + (hasDebug && topHighlights.length > 0 ? 16 : 0) + quotesH;
+
+    bodyParts.push(`<g id="narrative-highlights">`);
+    bodyParts.push(
+      `<rect x="${PAD_X}" y="${hlStartY}" width="${CONTENT_W}" height="${hlBoxH}" rx="22" fill="${theme.panelFill}" fill-opacity="${theme.panelOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+    );
+    bodyParts.push(
+      `<text x="84" y="${hlStartY + 38}" font-family="${titleFont}" font-size="20" font-weight="700" fill="${theme.textPrimary}">年度名场面与人类高光</text>`
+    );
+    bodyParts.push(
+      `<text x="996" y="${hlStartY + 37}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" fill="${theme.textMuted}">STORY HIGHLIGHTS</text>`
+    );
+
+    let innerY = hlStartY + 56;
+    if (hasDebug && narrative) {
+      const story = narrative.debugStory;
+      const projLabel = privacyMask ? story.projectAlias : story.projectName;
+      bodyParts.push(
+        `<rect x="84" y="${innerY}" width="912" height="${debugH}" rx="16" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.borderStrong}" stroke-opacity="${theme.borderStrongOpacity}" stroke-width="1"/>`
+      );
+      bodyParts.push(
+        `<rect x="84" y="${innerY + 18}" width="5" height="${debugH - 36}" rx="2.5" fill="${theme.accentWarm}"/>`
+      );
+      bodyParts.push(
+        `<text x="106" y="${innerY + 30}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" fill="${theme.accentWarm}">${escapeXml(`DEBUG STORY // ${story.logicalDate} · ${story.turnCount} 轮 · ${projLabel}`)}</text>`
+      );
+      bodyParts.push(
+        `<text x="106" y="${innerY + 60}" font-family="${FONT_SANS}" font-size="18.5" font-weight="700" fill="${theme.textPrimary}">${escapeXml(truncateText(maskText(story.title), 36))}</text>`
+      );
+      const punchLines = wrapText(maskText(story.punchline || story.acts.breakthrough), 42, 2);
+      punchLines.forEach((line, idx) => {
+        bodyParts.push(
+          `<text x="106" y="${innerY + 88 + idx * 22}" font-family="${FONT_SANS}" font-size="14" fill="${theme.textSecondary}">${escapeXml(line)}</text>`
+        );
+      });
+      innerY += debugH + 16;
+    }
+
+    if (topHighlights.length > 0) {
+      topHighlights.forEach((hl, idx) => {
+        const qy = innerY + idx * 98;
+        bodyParts.push(
+          `<rect x="84" y="${qy}" width="912" height="86" rx="14" fill="${theme.panelStrongFill}" fill-opacity="${theme.panelStrongOpacity}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+        );
+        bodyParts.push(
+          `<text x="104" y="${qy + 26}" font-family="${FONT_MONO}" font-size="11.5" font-weight="700" fill="${theme.accentSecondary}">${escapeXml(`[${hl.tag}]  ${hl.date} ${hl.time}`)}</text>`
+        );
+        bodyParts.push(
+          `<text x="104" y="${qy + 52}" font-family="${quoteFont}" font-size="15.5" font-weight="700" fill="${theme.textPrimary}">${escapeXml(`“${truncateText(maskText(hl.quote), 40)}”`)}</text>`
+        );
+        bodyParts.push(
+          `<text x="104" y="${qy + 74}" font-family="${FONT_SANS}" font-size="12.5" fill="${theme.textMuted}">${escapeXml(truncateText(maskText(hl.commentary), 46))}</text>`
+        );
+      });
+    }
+
+    bodyParts.push(`</g>`);
+    cursorY = hlStartY + hlBoxH + 22;
+  }
+
+  // =========================================================================
+  // 9. Colophon Footer
+  // =========================================================================
+  bodyParts.push(`<g id="colophon">`);
+  bodyParts.push(
+    `<line x1="${PAD_X}" y1="${cursorY}" x2="${W - PAD_X}" y2="${cursorY}" stroke="${theme.border}" stroke-opacity="${theme.borderOpacity}" stroke-width="1"/>`
+  );
+  bodyParts.push(
+    `<text x="${PAD_X}" y="${cursorY + 34}" font-family="${FONT_MONO}" font-size="13.5" font-weight="700" letter-spacing="1.8" fill="${theme.textMuted}">${escapeXml(`VIBE WRAPPED // ${year} · LOCAL-FIRST AI CODING ANNUAL LANDING`)}</text>`
+  );
+  bodyParts.push(
+    `<text x="${W - PAD_X}" y="${cursorY + 34}" text-anchor="end" font-family="${FONT_MONO}" font-size="13" fill="${theme.textMuted}">${escapeXml(`${formatNum(data.overview.totalSessions)} SESSIONS · ${data.overview.activeDays} DAYS`)}</text>`
+  );
+  bodyParts.push(`</g>`);
+
+  const H = cursorY + 68;
+
+  const parts: string[] = [];
+  parts.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeXml(`Vibe Wrapped ${year} Annual Long Landing Poster`)}">`
+  );
+  parts.push(`<title>${escapeXml(`Vibe Wrapped ${year} — ${personaTitle}`)}</title>`);
+  parts.push(
+    `<desc>${escapeXml(`Long-form AI coding annual landing poster for ${year}. Persona, top vocabulary, AI catchphrases, heatmap, and highlights.`)}</desc>`
+  );
+  parts.push(renderSharedDefs(W, H, theme));
+  parts.push(`<g clip-path="url(#canvas-clip)">`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#bg-grad)"/>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#glow-1)"/>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#glow-2)"/>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#glow-3)"/>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="url(#bg-grid)"/>`);
+  parts.push(
+    `<rect x="24" y="24" width="${W - 48}" height="${H - 48}" rx="28" fill="none" stroke="${theme.borderStrong}" stroke-opacity="${theme.borderStrongOpacity}" stroke-width="1.2"/>`
+  );
+  parts.push(bodyParts.join('\n'));
+  parts.push(`</g>`);
+  parts.push(`</svg>`);
+
+  return parts.join('\n');
+}
+
 export function renderSummaryPosterSvg(
   data: WrappedReportData,
   options?: SvgPosterOptions
@@ -1679,6 +2366,9 @@ export function renderSummaryPosterSvg(
 
   if (aspect === '16:9') {
     return renderWidescreenPoster(data, theme, privacyMask);
+  }
+  if (aspect === 'long') {
+    return renderLongLandingPoster(data, theme, privacyMask);
   }
   return renderVerticalPoster(data, theme, privacyMask);
 }

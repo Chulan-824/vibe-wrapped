@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import type { LlmOptions, LlmProviderKind } from '@vibe-wrapped/shared';
+import type { AgentSource, LlmOptions, LlmProviderKind } from '@vibe-wrapped/shared';
 
 export const DEFAULT_MAX_INPUT_TOKENS = 30_000;
 const DEFAULT_HTTP_TIMEOUT_MS = 45_000;
 const DEFAULT_CLI_TIMEOUT_MS = 60_000;
 const OLLAMA_PROBE_TIMEOUT_MS = 1_500;
+const CLI_PROBE_TIMEOUT_MS = 2_000;
 
 const EMBEDDING_MODEL_PATTERN = /embed|bge|nomic|mxbai/i;
 const PREFERRED_OLLAMA_CHAT_PATTERNS = [/qwen/i, /deepseek/i, /llama/i, /gemma/i, /mistral/i, /phi/i];
@@ -526,6 +527,56 @@ function runCliSubprocess(
   });
 }
 
+function isUnknownFlagError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /unknown option|unexpected argument|unrecognized|invalid option/i.test(msg);
+}
+
+function isCliCommandAvailable(command: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+
+    const child = spawn(command, ['--version'], {
+      stdio: ['ignore', 'ignore', 'ignore'],
+      env: process.env,
+    });
+
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // Process already exited
+      }
+      finish(false);
+    }, CLI_PROBE_TIMEOUT_MS);
+
+    child.on('error', () => finish(false));
+    child.on('close', (code) => finish(code === 0));
+  });
+}
+
+function resolveCliProbeOrder(
+  preferredAgents?: AgentSource[]
+): Array<'claude-cli' | 'codex-cli'> {
+  const order: Array<'claude-cli' | 'codex-cli'> = [];
+  for (const agent of preferredAgents ?? []) {
+    if (agent === 'claude-code' && !order.includes('claude-cli')) {
+      order.push('claude-cli');
+    } else if (agent === 'codex' && !order.includes('codex-cli')) {
+      order.push('codex-cli');
+    }
+  }
+  if (!order.includes('claude-cli')) order.push('claude-cli');
+  if (!order.includes('codex-cli')) order.push('codex-cli');
+  return order;
+}
+
 function createCliClient(params: {
   provider: 'claude-cli' | 'codex-cli';
   model?: string;
@@ -533,6 +584,27 @@ function createCliClient(params: {
 }): ResolvedLlmClient {
   const command = params.provider === 'claude-cli' ? 'claude' : 'codex';
   const modelLabel = params.model?.trim() || params.provider;
+
+  const buildArgs = (ephemeral: boolean): string[] =>
+    params.provider === 'claude-cli'
+      ? [
+          '-p',
+          '--output-format',
+          'text',
+          '--tools',
+          '',
+          ...(ephemeral ? ['--no-session-persistence'] : []),
+          ...(params.model?.trim() ? ['--model', params.model.trim()] : []),
+        ]
+      : [
+          'exec',
+          '--skip-git-repo-check',
+          '--sandbox',
+          'read-only',
+          ...(ephemeral ? ['--ephemeral'] : []),
+          ...(params.model?.trim() ? ['--model', params.model.trim()] : []),
+          '-',
+        ];
 
   return {
     provider: params.provider,
@@ -555,31 +627,17 @@ function createCliClient(params: {
         '重要：请仅输出一个合法的 JSON 对象，不要附加解释说明。',
       ].join('\n');
 
-      const args =
-        params.provider === 'claude-cli'
-          ? [
-              '-p',
-              '--output-format',
-              'text',
-              '--tools',
-              '',
-              ...(params.model?.trim() ? ['--model', params.model.trim()] : []),
-            ]
-          : [
-              'exec',
-              '--skip-git-repo-check',
-              '--sandbox',
-              'read-only',
-              ...(params.model?.trim() ? ['--model', params.model.trim()] : []),
-              '-',
-            ];
+      const timeoutMs = options.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS;
+      let rawText: string;
+      try {
+        rawText = await runCliSubprocess(command, buildArgs(true), combinedPrompt, timeoutMs);
+      } catch (err) {
+        if (!isUnknownFlagError(err)) {
+          throw err;
+        }
+        rawText = await runCliSubprocess(command, buildArgs(false), combinedPrompt, timeoutMs);
+      }
 
-      const rawText = await runCliSubprocess(
-        command,
-        args,
-        combinedPrompt,
-        options.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS
-      );
       const data = extractJsonFromText(rawText);
       return {
         data,
@@ -594,8 +652,9 @@ function createCliClient(params: {
 /**
  * Resolves an LLM provider client from options & environment variables.
  * - `none`: returns null immediately.
- * - `auto`: checks env API keys (OpenAI/VIBE_LLM -> Anthropic -> Gemini) -> local Ollama chat model (1.5s probe) -> null.
- * - `claude-cli` / `codex-cli`: only activated when explicitly selected.
+ * - `auto`: checks env API keys (OpenAI/VIBE_LLM -> Anthropic -> Gemini)
+ *           -> installed local Agent CLIs (claude / codex, ordered by detected primary agent)
+ *           -> local Ollama chat model (1.5s probe) -> null.
  */
 export async function resolveLlmProvider(options?: LlmOptions): Promise<ResolvedLlmClient | null> {
   const provider: LlmProviderKind = options?.provider ?? 'auto';
@@ -665,7 +724,7 @@ export async function resolveLlmProvider(options?: LlmOptions): Promise<Resolved
     });
   }
 
-  // Auto detection: env API keys -> local Ollama chat model -> null (safe & fast)
+  // Auto detection: env API keys -> installed local Agent CLI (claude / codex) -> local Ollama chat model -> null
   const openAiKey = options?.apiKey ?? process.env.VIBE_LLM_API_KEY ?? process.env.OPENAI_API_KEY;
   if (openAiKey) {
     const baseUrl =
@@ -698,6 +757,21 @@ export async function resolveLlmProvider(options?: LlmOptions): Promise<Resolved
     });
   }
 
+  const cliCandidates = resolveCliProbeOrder(options?.preferredAgents);
+  for (const cliProvider of cliCandidates) {
+    const bin = cliProvider === 'claude-cli' ? 'claude' : 'codex';
+    if (await isCliCommandAvailable(bin)) {
+      options?.onProgress?.(
+        `自动复用本机已安装的 ${cliProvider === 'claude-cli' ? 'Claude Code' : 'Codex'} CLI（无需 Ollama 或额外 API Key）`
+      );
+      return createCliClient({
+        provider: cliProvider,
+        model: options?.model,
+        maxInputTokens,
+      });
+    }
+  }
+
   const ollamaBaseUrl =
     options?.baseUrl ?? process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434';
   const ollamaModel = await probeOllamaChatModel(ollamaBaseUrl);
@@ -709,5 +783,8 @@ export async function resolveLlmProvider(options?: LlmOptions): Promise<Resolved
     });
   }
 
+  options?.onProgress?.(
+    '未检测到环境变量 API Key、本机 claude/codex CLI 或 Ollama 对话模型，回退至纯本地智能归纳'
+  );
   return null;
 }
