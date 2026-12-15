@@ -1,0 +1,33 @@
+{
+  "name": "vibe-wrapped",
+  "version": "0.1.0",
+  "description": "Local-first AI Coding Annual Report (Wrapped) generator with interactive Story Deck, shareable cards, pure vector SVG posters, and offline single-file HTML export.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.15.0",
+    "pnpm": ">=10.0.0"
+  },
+  "keywords": [
+    "ai-wrapped",
+    "vibe-coding",
+    "claude-code",
+    "codex",
+    "annual-report",
+    "local-first",
+    "privacy"
+  ],
+  "scripts": {
+    "dev:web": "pnpm --filter @vibe-wrapped/web dev",
+    "build:web": "pnpm --filter @vibe-wrapped/web build",
+    "typecheck": "pnpm -r typecheck",
+    "wrapped": "pnpm --filter @vibe-wrapped/cli start --",
+    "wrapped:demo": "pnpm --filter @vibe-wrapped/cli start -- run --demo"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}

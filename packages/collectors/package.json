@@ -1,0 +1,17 @@
+{
+  "name": "@vibe-wrapped/collectors",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vibe-wrapped/shared": "workspace:*"
+  }
+}

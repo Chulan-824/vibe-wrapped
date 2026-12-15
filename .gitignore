@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-standalone/
+
+# Local OS & editor files
+.DS_Store
+*.log
+
+# Secrets & environment files
+.env
+.env.*
+
+# Local databases & personal report outputs
+*.db
+*.db-wal
+*.db-shm
+packages/web/public/wrapped-data.json
+wrapped-*.json
+llm-dry-run-*.json
+vibe-wrapped-*.html
+vibe-wrapped-*.svg
